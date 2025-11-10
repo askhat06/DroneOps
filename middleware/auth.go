@@ -4,7 +4,7 @@ import (
 	"context"
 	"drone-ops/config"
 	"drone-ops/models"
-	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -41,27 +41,34 @@ func AuthRequired() func(http.Handler) http.Handler {
 				return
 			}
 
-			email, _ := claims["email"].(string)
-			roleStr, _ := claims["role"].(string)
-			role := models.Role(roleStr)
+func AuthRequired() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tokenStr := c.GetHeader("Authorization")
+		if tokenStr == "" || len(tokenStr) < 8 || tokenStr[:7] != "Bearer " {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
+			return
+		}
 
-			ctx := context.WithValue(r.Context(), userEmailKey, email)
-			ctx = context.WithValue(ctx, userRoleKey, role)
-			next.ServeHTTP(w, r.WithContext(ctx))
+		tokenStr = tokenStr[7:]
+		token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(t *jwt.Token) (interface{}, error) {
+			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fmt.Errorf("unexpected signing method: %s", t.Header["alg"])
+			}
+			return config.JWTSecret, nil
 		})
-	}
-}
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
+			return
+		}
 
-func bearerToken(header string) (string, error) {
-	if header == "" {
-		return "", errors.New("missing authorization header")
-	}
-	parts := strings.SplitN(header, " ", 2)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-		return "", errors.New("invalid authorization header")
-	}
-	if parts[1] == "" {
-		return "", errors.New("empty token")
+		claims, ok := token.Claims.(*Claims)
+		if !ok || !token.Valid {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
+			return
+		}
+		c.Set("userEmail", claims.Email)
+		c.Set("userRole", claims.Role)
+		c.Next()
 	}
 	return parts[1], nil
 }

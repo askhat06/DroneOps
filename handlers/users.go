@@ -1,12 +1,7 @@
 package handlers
 
 import (
-	"encoding/json"
 	"errors"
-	"log/slog"
-	"net/http"
-
-	"github.com/gorilla/mux"
 
 	"drone-ops/middleware"
 	"drone-ops/models"
@@ -46,10 +41,33 @@ func (a *API) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := a.store.CreateUser(req.Email, req.Password, req.Role, req.FullName)
-	if err != nil {
-		if errors.Is(err, store.ErrUserExists) {
-			a.respondError(w, http.StatusConflict, "user already exists")
+	group.POST("", func(c *gin.Context) {
+		var req CreateUserReq
+		if err := c.BindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json"})
+			return
+		}
+		if req.Email == "" || req.Password == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "missing email or password"})
+			return
+		}
+		user, err := s.CreateUser(req.Email, req.Password, req.Role, req.FullName)
+		if err != nil {
+			if errors.Is(err, store.ErrUserExists) {
+				c.JSON(http.StatusConflict, gin.H{"error": "user already exists"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not create user"})
+			return
+		}
+		c.JSON(http.StatusCreated, user)
+	})
+
+	// Delete user by email
+	group.DELETE("/:email", func(c *gin.Context) {
+		email := c.Param("email")
+		if !s.DeleteUser(email) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 			return
 		}
 		a.logger.Error("failed to create user", slog.Any("error", err))

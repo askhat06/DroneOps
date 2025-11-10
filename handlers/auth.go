@@ -55,8 +55,17 @@ func (a *API) RegisterAuthRoutes(r *mux.Router) {
 			a.respondError(w, http.StatusInternalServerError, "unable to sign token")
 			return
 		}
+		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+		tokenStr, err := token.SignedString(config.JWTSecret)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not create token"})
+			return
+		}
 
-		res := loginResponse{Token: token, Role: string(user.Role), Name: user.FullName}
-		a.respondJSON(w, http.StatusOK, res)
-	}).Methods(http.MethodPost).Name("login")
+		c.JSON(http.StatusOK, LoginRes{
+			Token: tokenStr,
+			Role:  user.Role,
+			Name:  user.FullName,
+		})
+	})
 }
