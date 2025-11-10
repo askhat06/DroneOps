@@ -262,14 +262,20 @@ func (s *Store) ListFlightLogs(filter map[string]string) []models.FlightLog {
 			}
 		}
 		if from, ok := filter["from"]; ok && from != "" {
-			tFrom, _ := time.Parse("2006-01-02", from)
-			if f.Date.Before(tFrom) {
+			if tFrom, err := time.Parse("2006-01-02", from); err == nil {
+				if f.Date.Before(tFrom) {
+					match = false
+				}
+			} else {
 				match = false
 			}
 		}
 		if to, ok := filter["to"]; ok && to != "" {
-			tTo, _ := time.Parse("2006-01-02", to)
-			if f.Date.After(tTo) {
+			if tTo, err := time.Parse("2006-01-02", to); err == nil {
+				if f.Date.After(tTo) {
+					match = false
+				}
+			} else {
 				match = false
 			}
 		}
