@@ -28,7 +28,11 @@ func DroneRoutes(r *gin.Engine, s *store.Store) {
 	})
 
 	auth.PUT("/:id", middleware.RequireRole(models.RoleAdmin), func(c *gin.Context) {
-		id, _ := strconv.Atoi(c.Param("id"))
+		id, err := strconv.Atoi(c.Param("id"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+			return
+		}
 		var d models.Drone
 		if err := c.BindJSON(&d); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "bad json"})
@@ -43,7 +47,11 @@ func DroneRoutes(r *gin.Engine, s *store.Store) {
 	})
 
 	auth.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), func(c *gin.Context) {
-		id, _ := strconv.Atoi(c.Param("id"))
+		id, err := strconv.Atoi(c.Param("id"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+			return
+		}
 		if !s.DeleteDrone(id) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 			return
