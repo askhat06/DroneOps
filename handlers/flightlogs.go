@@ -41,7 +41,11 @@ func FlightLogRoutes(r *gin.Engine, s *store.Store) {
 	})
 
 	auth.PUT("/:id", middleware.RequireRole(models.RolePilot), func(c *gin.Context) {
-		id, _ := strconv.Atoi(c.Param("id"))
+		id, err := strconv.Atoi(c.Param("id"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+			return
+		}
 		var f models.FlightLog
 		if err := c.BindJSON(&f); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "bad json"})
@@ -56,7 +60,11 @@ func FlightLogRoutes(r *gin.Engine, s *store.Store) {
 	})
 
 	auth.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), func(c *gin.Context) {
-		id, _ := strconv.Atoi(c.Param("id"))
+		id, err := strconv.Atoi(c.Param("id"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+			return
+		}
 		if !s.DeleteFlightLog(id) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 			return

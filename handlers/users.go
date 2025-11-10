@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"errors"
+
 	"drone-ops/middleware"
 	"drone-ops/models"
 	"drone-ops/store"
@@ -36,7 +38,15 @@ func UserRoutes(r *gin.Engine, s *store.Store) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "missing email or password"})
 			return
 		}
-		user := s.CreateUser(req.Email, req.Password, req.Role, req.FullName)
+		user, err := s.CreateUser(req.Email, req.Password, req.Role, req.FullName)
+		if err != nil {
+			if errors.Is(err, store.ErrUserExists) {
+				c.JSON(http.StatusConflict, gin.H{"error": "user already exists"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not create user"})
+			return
+		}
 		c.JSON(http.StatusCreated, user)
 	})
 

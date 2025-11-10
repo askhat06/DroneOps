@@ -3,6 +3,7 @@ package middleware
 import (
 	"drone-ops/config"
 	"drone-ops/models"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -25,14 +26,21 @@ func AuthRequired() gin.HandlerFunc {
 
 		tokenStr = tokenStr[7:]
 		token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(t *jwt.Token) (interface{}, error) {
+			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fmt.Errorf("unexpected signing method: %s", t.Header["alg"])
+			}
 			return config.JWTSecret, nil
 		})
-		if err != nil || !token.Valid {
+		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
 			return
 		}
 
-		claims := token.Claims.(*Claims)
+		claims, ok := token.Claims.(*Claims)
+		if !ok || !token.Valid {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
+			return
+		}
 		c.Set("userEmail", claims.Email)
 		c.Set("userRole", claims.Role)
 		c.Next()

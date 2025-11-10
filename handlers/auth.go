@@ -44,7 +44,11 @@ func AuthRoutes(r *gin.Engine, s *store.Store) {
 			"iat":   time.Now().Unix(),
 		}
 		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-		tokenStr, _ := token.SignedString(config.JWTSecret)
+		tokenStr, err := token.SignedString(config.JWTSecret)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not create token"})
+			return
+		}
 
 		c.JSON(http.StatusOK, LoginRes{
 			Token: tokenStr,
