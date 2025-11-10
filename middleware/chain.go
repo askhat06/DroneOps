@@ -1,0 +1,11 @@
+package middleware
+
+import "net/http"
+
+// Chain applies the provided middlewares to a handler in the order supplied.
+func Chain(h http.Handler, middleware ...func(http.Handler) http.Handler) http.Handler {
+	for i := len(middleware) - 1; i >= 0; i-- {
+		h = middleware[i](h)
+	}
+	return h
+}

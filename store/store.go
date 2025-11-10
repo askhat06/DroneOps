@@ -2,12 +2,16 @@ package store
 
 import (
 	"drone-ops/models"
+	"errors"
+	"fmt"
 	"strconv"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+var ErrUserExists = errors.New("user already exists")
 
 type Store struct {
 	mu                     sync.RWMutex
@@ -34,30 +38,49 @@ func NewStore() *Store {
 
 // Users
 
-func hashPassword(pw string) string {
-	h, _ := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
-	return string(h)
+func hashPassword(pw string) (string, error) {
+	h, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("hash password: %w", err)
+	}
+	return string(h), nil
 }
 
 func (s *Store) seedUsers() {
-	s.CreateUser("admin@ops.kz", "admin123", models.RoleAdmin, "System Admin")
-	s.CreateUser("dispatch@ops.kz", "dispatch123", models.RoleDispatcher, "Dispatcher")
-	s.CreateUser("pilot@ops.kz", "pilot123", models.RolePilot, "Pilot #1")
+	if _, err := s.CreateUser("admin@ops.kz", "admin123", models.RoleAdmin, "System Admin"); err != nil {
+		panic(err)
+	}
+	if _, err := s.CreateUser("dispatch@ops.kz", "dispatch123", models.RoleDispatcher, "Dispatcher"); err != nil {
+		panic(err)
+	}
+	if _, err := s.CreateUser("pilot@ops.kz", "pilot123", models.RolePilot, "Pilot #1"); err != nil {
+		panic(err)
+	}
 }
 
-func (s *Store) CreateUser(email, pw string, role models.Role, name string) models.User {
+func (s *Store) CreateUser(email, pw string, role models.Role, name string) (models.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if _, exists := s.users[email]; exists {
+		return models.User{}, ErrUserExists
+	}
+
+	hashedPW, err := hashPassword(pw)
+	if err != nil {
+		return models.User{}, err
+	}
+
 	s.seqU++
 	u := models.User{
 		ID:       s.seqU,
 		Email:    email,
-		Password: hashPassword(pw),
+		Password: hashedPW,
 		FullName: name,
 		Role:     role,
 	}
 	s.users[email] = u
-	return u
+	return u, nil
 }
 
 func (s *Store) GetUser(email string) (models.User, bool) {
@@ -239,14 +262,20 @@ func (s *Store) ListFlightLogs(filter map[string]string) []models.FlightLog {
 			}
 		}
 		if from, ok := filter["from"]; ok && from != "" {
-			tFrom, _ := time.Parse("2006-01-02", from)
-			if f.Date.Before(tFrom) {
+			if tFrom, err := time.Parse("2006-01-02", from); err == nil {
+				if f.Date.Before(tFrom) {
+					match = false
+				}
+			} else {
 				match = false
 			}
 		}
 		if to, ok := filter["to"]; ok && to != "" {
-			tTo, _ := time.Parse("2006-01-02", to)
-			if f.Date.After(tTo) {
+			if tTo, err := time.Parse("2006-01-02", to); err == nil {
+				if f.Date.After(tTo) {
+					match = false
+				}
+			} else {
 				match = false
 			}
 		}
