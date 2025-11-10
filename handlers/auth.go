@@ -1,47 +1,59 @@
 package handlers
 
 import (
-	"drone-ops/config"
-	"drone-ops/models"
-	"drone-ops/store"
+	"encoding/json"
+	"log/slog"
 	"net/http"
-	"time"
 
-	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/gorilla/mux"
+
+	"drone-ops/middleware"
 )
 
-type LoginReq struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+type loginRequest struct {
+	Email    string `json:"email" validate:"required,email"`
+	Password string `json:"password" validate:"required,min=8"`
 }
 
-type LoginRes struct {
-	Token string      `json:"token"`
-	Role  models.Role `json:"role"`
-	Name  string      `json:"name"`
+type loginResponse struct {
+	Token string `json:"token"`
+	Role  string `json:"role"`
+	Name  string `json:"name"`
 }
 
-func AuthRoutes(r *gin.Engine, s *store.Store) {
-	r.POST("/api/login", func(c *gin.Context) {
-		var req LoginReq
-		if err := c.BindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "bad json"})
+// RegisterAuthRoutes configures authentication endpoints.
+func (a *API) RegisterAuthRoutes(r *mux.Router) {
+	r.HandleFunc("/api/login", func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
 
-		user, ok := s.GetUser(req.Email)
-		if !ok || bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)) != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
+		var payload loginRequest
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			a.respondError(w, http.StatusBadRequest, "invalid request payload")
+			return
+		}
+		if err := a.validate.Struct(payload); err != nil {
+			a.respondError(w, http.StatusBadRequest, validationMessage(err))
 			return
 		}
 
-		claims := jwt.MapClaims{
-			"email": user.Email,
-			"role":  user.Role,
-			"exp":   time.Now().Add(12 * time.Hour).Unix(),
-			"iat":   time.Now().Unix(),
+		user, ok := a.store.GetUser(payload.Email)
+		if !ok {
+			a.respondError(w, http.StatusUnauthorized, "invalid credentials")
+			return
+		}
+		if err := user.ComparePassword(payload.Password); err != nil {
+			a.respondError(w, http.StatusUnauthorized, "invalid credentials")
+			return
+		}
+
+		token, err := middleware.NewToken(user.Email, user.Role)
+		if err != nil {
+			a.logger.Error("failed to sign jwt", slog.Any("error", err))
+			a.respondError(w, http.StatusInternalServerError, "unable to sign token")
+			return
 		}
 		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 		tokenStr, err := token.SignedString(config.JWTSecret)
